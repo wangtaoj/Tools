@@ -3,7 +3,7 @@
 <configuration scan="true" scanPeriod="60 seconds" debug="false">
 
   <!--声明一个变量, 代表日志文件的根目录 -->
-  <property name="LOG_HOME" value="${user.home}/logs"/>
+  <property name="LOG_HOME" value="${LOG_PATH:-./logs}"/>
   <!-- 日志归档目录 -->
   <property name="LOG_ARCHIVE_DIR" value="${LOG_HOME}/archive"/>
   <!-- 日志文件最多保留多少天 -->
@@ -11,13 +11,7 @@
   <!-- 单个文件最大大小 -->
   <property name="MAX_FILE_SIZE" value="100MB"/>
 
-  <!-- 彩色日志依赖的渲染类 -->
-  <conversionRule conversionWord="clr" converterClass="org.springframework.boot.logging.logback.ColorConverter" />
-  <conversionRule conversionWord="wex" converterClass="org.springframework.boot.logging.logback.WhitespaceThrowableProxyConverter" />
-  <conversionRule conversionWord="wEx" converterClass="org.springframework.boot.logging.logback.ExtendedWhitespaceThrowableProxyConverter" />
-  <!-- Spring Boot彩色日志格式 -->
-  <property name="LOG_CONSOLE_PATTERN" value="${LOG_CONSOLE_PATTERN:-%clr(%d{yyyy-MM-dd HH:mm:ss.SSS}){faint} %clr(${LOG_LEVEL_PATTERN:-%5p}) %clr(${PID:- }){magenta} %clr(---){faint} %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} %m%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}}"/>
-<!--  <property name="LOG_CONSOLE_PATTERN" value="%date{yyyy-MM-dd HH:mm:ss.SSS} %highlight(%-5p) ${PID:-} -&#45;&#45; [%t]%cyan([%c{40}]) : %m%n"/>-->
+  <property name="LOG_CONSOLE_PATTERN" value="%date{yyyy-MM-dd HH:mm:ss.SSS} %highlight(%-5p) ${PID:-} --- [%t]%cyan([%c{40}]) : %m%n"/>
   <property name="LOG_FILE_PATTERN" value="%date{yyyy-MM-dd HH:mm:ss.SSS} [%5p] [%t] %X{requestId} %c{40}.%method : %m%n"/>
 
   <!--输出到控制台 -->
@@ -26,90 +20,46 @@
       <!--打印格式
       %d 日期 24小时制:分:秒.毫秒数
       %p 日志级别优先级
-      %c 打印日志的全类名
       %t 线程名
+      %c 打印日志的全类名
+      %method 方法名
+      %line 行号(打印行号会有性能损耗, 因为需要获取当前线程的调用链)
       %m message, 打印的信息
       %n 换行
       -->
       <pattern>${LOG_CONSOLE_PATTERN}</pattern>
+      <charset>UTF-8</charset>
     </encoder>
-
-    <!--处理日志级别,ThresholdFilter处理大于等于level标签声明的级别-->
-    <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
-      <level>DEBUG</level>
-    </filter>
-  </appender>
-
-  <!-- 输出到文件, 日志级别大于等于debug级别 -->
-  <appender name="debug" class="ch.qos.logback.core.rolling.RollingFileAppender">
-    <file>${LOG_HOME}/debug.log</file>
-    <!-- 将日志按时间打包压缩, 单个文件超出指定大小后, 写到新的文件, 索引从0开始 -->
-    <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
-      <fileNamePattern>${LOG_ARCHIVE_DIR}/%d{yyyyMMdd}/debug-%d{yyyyMMdd}.%i.log.gz</fileNamePattern>
-      <maxHistory>${MAX_HISTORY}</maxHistory>
-      <maxFileSize>${MAX_FILE_SIZE}</maxFileSize>
-    </rollingPolicy>
-    <encoder>
-      <pattern>${LOG_FILE_PATTERN}</pattern>
-    </encoder>
-    <!--处理日志级别,ThresholdFilter处理大于等于level标签声明的级别-->
-    <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
-      <level>DEBUG</level>
-    </filter>
   </appender>
 
   <!-- 输出到文件, 日志级别对应info级别(只能info级别日志被输出) -->
-  <appender name="info" class="ch.qos.logback.core.rolling.RollingFileAppender">
-    <file>${LOG_HOME}/info.log</file>
+  <appender name="file" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>${LOG_HOME}/${APP_NAME:-application}.log</file>
     <!-- 将日志按时间打包压缩, 单个文件超出指定大小后, 写到新的文件, 索引从0开始 -->
     <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
-      <fileNamePattern>${LOG_ARCHIVE_DIR}/%d{yyyyMMdd}/info-%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+      <!-- 按天滚动，单文件超过最大大小后继续拆分 -->
+      <fileNamePattern>${LOG_ARCHIVE_DIR}/${APP_NAME:-application}-%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+      <!-- 历史日志保留多少天 -->
       <maxHistory>${MAX_HISTORY}</maxHistory>
+      <!-- 单个日志文件最大大小 -->
       <maxFileSize>${MAX_FILE_SIZE}</maxFileSize>
+      <!-- 所有归档日志总大小不超过20GB -->
+      <totalSizeCap>20GB</totalSizeCap>
+      <!-- 启动时清理过期日志 -->
+      <cleanHistoryOnStart>true</cleanHistoryOnStart>
     </rollingPolicy>
     <encoder>
       <pattern>${LOG_FILE_PATTERN}</pattern>
+      <charset>UTF-8</charset>
     </encoder>
-    <!--处理INFO, 不匹配直接拒接, LevelFilter只处理与level标签相同的级别 -->
-    <filter class="ch.qos.logback.classic.filter.LevelFilter">
-      <level>INFO</level>
-      <onMatch>ACCEPT</onMatch>
-      <onMismatch>DENY</onMismatch>
-    </filter>
   </appender>
 
-  <!-- 输出到文件, 日志级别对应ERROR级别(只能ERROR级别日志被输出) -->
-  <appender name="error" class="ch.qos.logback.core.rolling.RollingFileAppender">
-    <file>${LOG_HOME}/error.log</file>
-    <!-- 将日志按时间打包压缩, 单个文件超出指定大小后, 写到新的文件, 索引从0开始 -->
-    <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
-      <fileNamePattern>${LOG_ARCHIVE_DIR}/%d{yyyyMMdd}/error-%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
-      <maxHistory>${MAX_HISTORY}</maxHistory>
-      <maxFileSize>${MAX_FILE_SIZE}</maxFileSize>
-    </rollingPolicy>
-    <encoder>
-      <pattern>${LOG_FILE_PATTERN}</pattern>
-    </encoder>
-    <filter class="ch.qos.logback.classic.filter.LevelFilter">
-      <level>ERROR</level>
-      <onMatch>ACCEPT</onMatch>
-      <onMismatch>DENY</onMismatch>
-    </filter>
-  </appender>
-
-  <!-- 整个项目 log 日志 -->
-  <logger name="XXXXXXXXXX" level="DEBUG" additivity="false">
-    <appender-ref ref="console"/>
-    <appender-ref ref="debug"/>
-    <appender-ref ref="info"/>
-    <appender-ref ref="error"/>
-  </logger>
-
-  <!-- 根日志 -->
+  <!-- 根日志目录(兜底) -->
   <root level="INFO">
     <appender-ref ref="console"/>
-    <appender-ref ref="debug"/>
-    <appender-ref ref="info"/>
-    <appender-ref ref="error"/>
+    <appender-ref ref="file"/>
   </root>
+
+  <!-- 整个项目 log 日志 -->
+  <logger name="com.wangtao" level="DEBUG" />
 </configuration>
